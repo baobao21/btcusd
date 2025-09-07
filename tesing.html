@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BTC/USD Liquidity Zones</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #111;
+      color: #eee;
+      margin: 0;
+      padding: 20px;
+    }
+    h2 {
+      text-align: center;
+      color: #2bd98b;
+    }
+    #chartContainer {
+      width: 100%;
+      height: 500px;
+    }
+    #analysisBox {
+      background: #1c1c1c;
+      padding: 10px;
+      margin-top: 15px;
+      border-radius: 5px;
+      font-size: 14px;
+      white-space: pre-line;
+    }
+  </style>
+</head>
+<body>
+  <h2>BTC/USD Liquidity Hunt (CryptoCompare)</h2>
+  <div id="chartContainer">
+    <canvas id="btcChart"></canvas>
+  </div>
+  <div id="analysisBox">Loading...</div>
+
+  <script>
+    const ctx = document.getElementById('btcChart').getContext('2d');
+    let btcChart;
+    const analysisBox = document.getElementById('analysisBox');
+
+    // Fetch historical BTC/USD candles
+    async function fetchCandles(limit = 200) {
+      const url = `https://min-api.cryptocompare.com/data/v2/histominute?fsym=BTC&tsym=USD&limit=${limit}`;
+      const response = await fetch(url);
+      const data = await response.json();
+      return data.Data.Data.map(c => ({
+        t: c.time * 1000,
+        o: c.open,
+        h: c.high,
+        l: c.low,
+        c: c.close,
+        v: c.volumefrom
+      }));
+    }
+
+    // Real-time BTC/USD price
+    async function fetchRealtimePrice() {
+      const url = `https://min-api.cryptocompare.com/data/price?fsym=BTC&tsyms=USD`;
+      const response = await fetch(url);
+      const data = await response.json();
+      return data.USD;
+    }
+
+    // Liquidity detection
+    function findLiquidityLevels(candles) {
+      const highs = candles.map(c => c.h);
+      const lows = candles.map(c => c.l);
+      const recentHigh = Math.max(...highs.slice(-50));
+      const recentLow = Math.min(...lows.slice(-50));
+      return { buySide: recentHigh, sellSide: recentLow };
+    }
+
+    // Draw chart
+    async function drawChart() {
+      const candles = await fetchCandles();
+      const labels = candles.map(c => new Date(c.t).toLocaleTimeString());
+      const prices = candles.map(c => c.c);
+
+      const liquidity = findLiquidityLevels(candles);
+
+      btcChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'BTC/USD',
+            data: prices,
+            borderColor: '#2bd98b',
+            borderWidth: 2,
+            fill: false,
+            tension: 0.1
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            x: { display: true },
+            y: { display: true }
+          },
+          plugins: {
+            annotation: {
+              annotations: {
+                buyLine: {
+                  type: 'line',
+                  yMin: liquidity.buySide,
+                  yMax: liquidity.buySide,
+                  borderColor: 'red',
+                  borderWidth: 1,
+                  borderDash: [6, 6],
+                  label: { enabled: true, content: `Buy-side Liquidity ${liquidity.buySide}` }
+                },
+                sellLine: {
+                  type: 'line',
+                  yMin: liquidity.sellSide,
+                  yMax: liquidity.sellSide,
+                  borderColor: 'blue',
+                  borderWidth: 1,
+                  borderDash: [6, 6],
+                  label: { enabled: true, content: `Sell-side Liquidity ${liquidity.sellSide}` }
+                }
+              }
+            }
+          }
+        }
+      });
+
+      analysisBox.textContent =
+        `Live BTC/USD Chart\n` +
+        `Next Liquidity Hunt Levels:\n` +
+        `🔺 Above ${liquidity.buySide}\n` +
+        `🔻 Below ${liquidity.sellSide}`;
+    }
+
+    // Update live price every 10s
+    setInterval(async () => {
+      const livePrice = await fetchRealtimePrice();
+      analysisBox.textContent =
+        `Live BTC/USD Price: ${livePrice}\n\n` + analysisBox.textContent;
+    }, 10000);
+
+    drawChart();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.1.0"></script>
+</body>
+</html>
